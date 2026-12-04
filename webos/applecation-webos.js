@@ -742,6 +742,7 @@
         addStyles();
         addSettings();
         applyLiquidGlassClass();
+        applyFxClasses();
         attachLogoLoader();
         attachEpisodesCorePatch();
     }
@@ -1458,8 +1459,234 @@
             he: 'במאי',
             pt: 'Diretor',
             zh: '导演'
+        },
+        settings_title_effects: {
+            ru: 'Эффекты',
+            en: 'Effects'
+        },
+        fx_stagger: {
+            ru: 'Каскадное появление',
+            en: 'Staggered appearance'
+        },
+        fx_stagger_desc: {
+            ru: 'Элементы карточки появляются по очереди',
+            en: 'Card elements appear one by one'
+        },
+        fx_kenburns: {
+            ru: 'Движение фона',
+            en: 'Background motion'
+        },
+        fx_kenburns_desc: {
+            ru: 'Медленное приближение фона (эффект Ken Burns)',
+            en: 'Slow background zoom (Ken Burns effect)'
+        },
+        fx_color: {
+            ru: 'Цвет из постера',
+            en: 'Poster color'
+        },
+        fx_color_desc: {
+            ru: 'Подсветка и акценты в цвет фона карточки',
+            en: 'Glow and accents tinted from the backdrop'
+        },
+        fx_shine: {
+            ru: 'Блик на логотипе',
+            en: 'Logo shine'
+        },
+        fx_shine_desc: {
+            ru: 'Периодический световой блик по логотипу',
+            en: 'Periodic light sweep across the logo'
+        },
+        fx_count: {
+            ru: 'Анимация рейтингов',
+            en: 'Rating animation'
+        },
+        fx_count_desc: {
+            ru: 'Числа «накручиваются» при появлении (встроенные рейтинги)',
+            en: 'Numbers count up on appearance (built-in ratings)'
+        },
+        fx_grain: {
+            ru: 'Виньетка и зерно',
+            en: 'Vignette and grain'
+        },
+        fx_grain_desc: {
+            ru: 'Затемнение краёв и лёгкая плёночная текстура',
+            en: 'Edge darkening and subtle film grain'
+        },
+        fx_depth: {
+            ru: 'Глубина при описании',
+            en: 'Description depth'
+        },
+        fx_depth_desc: {
+            ru: 'Карточка отодвигается и затемняется при открытии описания',
+            en: 'Card recedes and dims when description opens'
         }
     };
+
+
+    // ===================================================================
+    // ЭФФЕКТЫ
+    // ===================================================================
+
+    const FX_KEYS = ['stagger', 'kenburns', 'color', 'shine', 'count', 'grain', 'depth'];
+
+    function fxEnabled(name) {
+        const v = Lampa.Storage.get('applecation_fx_' + name, true);
+        return v !== false && v !== 'false';
+    }
+
+    function applyFxClasses() {
+        FX_KEYS.forEach(function(name) {
+            $('body').toggleClass('applecation--fx-' + name, fxEnabled(name));
+        });
+    }
+
+    function rgbToHsl(r, g, b) {
+        const mx = Math.max(r, g, b), mn = Math.min(r, g, b);
+        const l = (mx + mn) / 2;
+        let h = 0, s = 0;
+        if (mx !== mn) {
+            const d = mx - mn;
+            s = l > 0.5 ? d / (2 - mx - mn) : d / (mx + mn);
+            if (mx === r) h = (g - b) / d + (g < b ? 6 : 0);
+            else if (mx === g) h = (b - r) / d + 2;
+            else h = (r - g) / d + 4;
+            h /= 6;
+        }
+        return { h: h, s: s, l: l };
+    }
+
+    function hslToRgbString(h, s, l) {
+        function hue(p, q, t) {
+            if (t < 0) t += 1;
+            if (t > 1) t -= 1;
+            if (t < 1 / 6) return p + (q - p) * 6 * t;
+            if (t < 1 / 2) return q;
+            if (t < 2 / 3) return p + (q - p) * (2 / 3 - t) * 6;
+            return p;
+        }
+        const q = l < 0.5 ? l * (1 + s) : l + s - l * s;
+        const p = 2 * l - q;
+        return Math.round(hue(p, q, h + 1 / 3) * 255) + ',' +
+               Math.round(hue(p, q, h) * 255) + ',' +
+               Math.round(hue(p, q, h - 1 / 3) * 255);
+    }
+
+    // Доминантный цвет картинки (маленький canvas, взвешивание по насыщенности)
+    function computeAccent(url, callback) {
+        let finished = false;
+        function finish(value) {
+            if (finished) return;
+            finished = true;
+            callback(value);
+        }
+
+        try {
+            const img = new Image();
+            img.crossOrigin = 'anonymous';
+            img.onload = function() {
+                try {
+                    const w = 32, h = 18;
+                    const canvas = document.createElement('canvas');
+                    canvas.width = w;
+                    canvas.height = h;
+                    const ctx = canvas.getContext('2d');
+                    ctx.drawImage(img, 0, 0, w, h);
+                    const data = ctx.getImageData(0, 0, w, h).data;
+
+                    let R = 0, G = 0, B = 0, W = 0;
+                    for (let i = 0; i < data.length; i += 4) {
+                        if (data[i + 3] < 128) continue;
+                        const r = data[i] / 255, g = data[i + 1] / 255, b = data[i + 2] / 255;
+                        const hsl = rgbToHsl(r, g, b);
+                        if (hsl.l < 0.12 || hsl.l > 0.9) continue;
+                        const weight = hsl.s * hsl.s * (1 - Math.abs(2 * hsl.l - 1));
+                        R += r * weight;
+                        G += g * weight;
+                        B += b * weight;
+                        W += weight;
+                    }
+
+                    if (W < 0.5) return finish(null);
+
+                    const avg = rgbToHsl(R / W, G / W, B / W);
+                    if (avg.s < 0.1) return finish(null);
+
+                    const s = Math.min(Math.max(avg.s * 1.1, 0.4), 0.85);
+                    finish({
+                        glow: hslToRgbString(avg.h, s, 0.5),
+                        light: hslToRgbString(avg.h, s, 0.72)
+                    });
+                } catch (e) {
+                    finish(null);
+                }
+            };
+            img.onerror = function() { finish(null); };
+            img.src = url;
+        } catch (e) {
+            finish(null);
+        }
+    }
+
+    const accentCache = {};
+
+    // Подкрашиваем карточку цветом из бэкдропа
+    function applyPosterAccent(activity, movie) {
+        if (!fxEnabled('color') || !movie || !movie.backdrop_path) return;
+
+        const cacheKey = (movie.name ? 'tv' : 'movie') + movie.id;
+
+        function apply(accent) {
+            if (!accent || !isAlive(activity)) return;
+            const root = activity.render()[0];
+            if (!root) return;
+            root.style.setProperty('--applecation-accent', accent.glow);
+            root.style.setProperty('--applecation-accent-light', accent.light);
+            $(root).addClass('applecation--tinted');
+        }
+
+        if (accentCache[cacheKey]) return apply(accentCache[cacheKey]);
+
+        computeAccent(Lampa.TMDB.image('/t/p/w300' + movie.backdrop_path), function(accent) {
+            if (accent) accentCache[cacheKey] = accent;
+            apply(accent);
+        });
+    }
+
+    // «Накрутка» чисел рейтингов + подпрыгивание иконки RT
+    function startRatingEffects(activity) {
+        if (!fxEnabled('count')) return;
+
+        activity.render().find('.applecation__rating-value[data-target]').each(function() {
+            const el = this;
+            if (el.getAttribute('data-counted')) return;
+            el.setAttribute('data-counted', '1');
+
+            const target = parseFloat(el.getAttribute('data-target'));
+            if (isNaN(target)) return;
+
+            const decimals = parseInt(el.getAttribute('data-decimals') || '0', 10);
+            const suffix = el.getAttribute('data-suffix') || '';
+            const duration = 600;
+            const startTime = Date.now();
+
+            (function tick() {
+                if (!document.body.contains(el)) return;
+
+                const progress = Math.min((Date.now() - startTime) / duration, 1);
+                const eased = 1 - Math.pow(1 - progress, 3);
+                el.textContent = (target * eased).toFixed(decimals) + suffix;
+
+                if (progress < 1) {
+                    requestAnimationFrame(tick);
+                } else {
+                    const parent = el.parentNode;
+                    if (parent && /builtin-rate--(tomatoes|popcorn)/.test(parent.className)) {
+                        parent.classList.add('applecation--bounce');
+                    }
+                }
+            })();
+        });
+    }
 
     function t(key) {
         const lang = Lampa.Storage.get('language', 'ru');
@@ -1993,6 +2220,40 @@
                 Lampa.Storage.set('applecation_liquid_glass', value);
                 applyLiquidGlassClass();
             }
+        });
+
+        // Заголовок: Эффекты
+        Lampa.SettingsApi.addParam({
+            component: 'applecation_settings',
+            param: {
+                name: 'applecation_fx_title',
+                type: 'title'
+            },
+            field: {
+                name: t('settings_title_effects')
+            }
+        });
+
+        FX_KEYS.forEach(function(name) {
+            if (Lampa.Storage.get('applecation_fx_' + name, 'unset') === 'unset') {
+                Lampa.Storage.set('applecation_fx_' + name, true);
+            }
+
+            Lampa.SettingsApi.addParam({
+                component: 'applecation_settings',
+                param: {
+                    name: 'applecation_fx_' + name,
+                    type: 'trigger',
+                    default: true
+                },
+                field: {
+                    name: t('fx_' + name),
+                    description: t('fx_' + name + '_desc')
+                },
+                onChange: function() {
+                    applyFxClasses();
+                }
+            });
         });
 
         // Заголовок: Масштабирование
@@ -2903,9 +3164,14 @@ body.applecation--ratings-corner .applecation__right {
     left: 0 !important;
     opacity: 0 !important;
     transition: opacity 0.4s ease-out !important;
+    will-change: opacity;
+}
+
+/* Без Ken Burns - отключаем любые анимации/трансформации фона; оверлеи всегда статичны */
+body:not(.applecation--fx-kenburns) .full-start__background,
+.full-start__background.applecation__overlay {
     animation: none !important;
     transform: none !important;
-    will-change: opacity;
 }
 
 .full-start__background.loaded:not(.dim) {
@@ -2932,7 +3198,8 @@ body:not(.menu--open) .full-start__background {
 }
 
 /* Отключаем стандартную анимацию Lampa для фона */
-body.advanced--animation:not(.no--animation) .full-start__background.loaded {
+body.advanced--animation:not(.no--animation):not(.applecation--fx-kenburns) .full-start__background.loaded,
+body.advanced--animation:not(.no--animation) .full-start__background.loaded.applecation__overlay {
     animation: none !important;
 }
 
@@ -3582,6 +3849,184 @@ body.applecation--no-liquid-glass .applecation .full-person.focus .full-person__
 .applecation .items-line:has(.warning-box--full-adult) .items-line__body {
     padding-top: 0;
 }
+
+/* =========================================================
+   ЭФФЕКТЫ
+   ========================================================= */
+
+/* 1. Каскадное появление: шаг 60 мс */
+body.applecation--fx-stagger .applecation__logo {
+    transition-delay: 0s;
+}
+
+body.applecation--fx-stagger .applecation__meta {
+    transition-delay: 0.06s;
+}
+
+body.applecation--fx-stagger .applecation__ratings {
+    transition-delay: 0.12s;
+}
+
+body.applecation--fx-stagger .applecation__ratings-builtin > div {
+    animation-delay: 0.12s;
+}
+
+body.applecation--fx-stagger .applecation__description-wrapper:not(.focus) {
+    transition-delay: 0.18s;
+}
+
+body.applecation--fx-stagger .applecation__info {
+    transition-delay: 0.24s;
+}
+
+body.applecation--fx-stagger .applecation .full-start-new__buttons {
+    transform: translateY(15px);
+    transition: opacity 0.4s ease-out, transform 0.4s ease-out;
+    transition-delay: 0.3s;
+}
+
+body.applecation--fx-stagger .applecation .full-start-new__buttons.show {
+    transform: none;
+}
+
+/* 2. Ken Burns: медленное движение фона */
+@keyframes applecation-kenburns {
+    from { transform: scale(1) translate3d(0, 0, 0); }
+    to   { transform: scale(1.06) translate3d(-1.2%, -0.8%, 0); }
+}
+
+body.applecation--fx-kenburns .full-start__background.loaded:not(.applecation__overlay) {
+    transform-origin: 70% 40%;
+    animation: applecation-kenburns 30s ease-in-out infinite alternate !important;
+    will-change: transform, opacity;
+}
+
+/* при прокрутке вниз движение замирает (экономим ресурсы ТВ) */
+body.applecation--fx-kenburns .full-start__background.loaded.dim:not(.applecation__overlay) {
+    animation-play-state: paused !important;
+}
+
+/* 3. Цвет из постера */
+.applecation__overlay:not(.applecation__fx-layer)::after {
+    content: '';
+    position: absolute;
+    top: 0;
+    right: 0;
+    bottom: 0;
+    left: 0;
+    pointer-events: none;
+    background: radial-gradient(ellipse 85% 70% at 0% 100%, rgba(var(--applecation-accent, 255, 255, 255), 0.34) 0%, rgba(var(--applecation-accent, 255, 255, 255), 0) 70%);
+    opacity: 0;
+    transition: opacity 0.9s ease-out;
+}
+
+body.applecation--fx-color .applecation--tinted .applecation__overlay:not(.applecation__fx-layer)::after {
+    opacity: 1;
+}
+
+body.applecation--fx-color .applecation--tinted .full-start-new__buttons .full-start__button.focus {
+    border-color: rgba(var(--applecation-accent-light, 255, 255, 255), 0.85);
+    box-shadow: 0 0 1.4em rgba(var(--applecation-accent, 255, 255, 255), 0.5) !important;
+}
+
+body.applecation--fx-color .applecation--tinted .quality-badge--dv svg,
+body.applecation--fx-color .applecation--tinted .quality-badge--hdr svg,
+body.applecation--fx-color .applecation--tinted .quality-badge--sound svg,
+body.applecation--fx-color .applecation--tinted .quality-badge--dub svg {
+    color: rgba(var(--applecation-accent-light, 255, 255, 255), 0.95);
+}
+
+/* 4. Блик по логотипу (силуэт логотипа + бегущая маска) */
+.applecation__logo {
+    position: relative;
+    width: fit-content;
+}
+
+.applecation__logo .applecation__logo-shine {
+    display: none;
+}
+
+body.applecation--fx-shine .applecation__logo.loaded .applecation__logo-shine {
+    display: block;
+    position: absolute;
+    top: 0;
+    left: 0;
+    pointer-events: none;
+    -webkit-filter: brightness(0) invert(1);
+    filter: brightness(0) invert(1);
+    opacity: 0.6;
+    -webkit-mask-image: linear-gradient(105deg, transparent 38%, #000 50%, transparent 62%);
+    mask-image: linear-gradient(105deg, transparent 38%, #000 50%, transparent 62%);
+    -webkit-mask-size: 250% 100%;
+    mask-size: 250% 100%;
+    -webkit-mask-repeat: no-repeat;
+    mask-repeat: no-repeat;
+    -webkit-mask-position: 100% 0;
+    mask-position: 100% 0;
+    animation: applecation-shine 7s ease-in-out 1.5s infinite;
+}
+
+@keyframes applecation-shine {
+    0%   { -webkit-mask-position: 100% 0; mask-position: 100% 0; }
+    30%  { -webkit-mask-position: 0% 0;   mask-position: 0% 0; }
+    100% { -webkit-mask-position: 0% 0;   mask-position: 0% 0; }
+}
+
+/* 5. Рейтинги: цифры и подпрыгивание иконки */
+.applecation__rating-value {
+    font-variant-numeric: tabular-nums;
+    -webkit-font-feature-settings: "tnum";
+    font-feature-settings: "tnum";
+}
+
+@keyframes applecation-rt-bounce {
+    0%   { transform: scale(1) rotate(0deg); }
+    35%  { transform: scale(1.28) rotate(-6deg); }
+    65%  { transform: scale(0.94) rotate(3deg); }
+    100% { transform: scale(1) rotate(0deg); }
+}
+
+.applecation .builtin-rate--tomatoes.applecation--bounce svg,
+.applecation .builtin-rate--popcorn.applecation--bounce svg {
+    transform-origin: 50% 80%;
+    animation: applecation-rt-bounce 0.55s cubic-bezier(0.34, 1.56, 0.64, 1);
+}
+
+/* 6. Виньетка и плёночное зерно */
+.applecation__fx-layer {
+    display: none;
+}
+
+body.applecation--fx-grain .applecation__overlay.applecation__fx-layer {
+    display: block;
+    width: 100%;
+    pointer-events: none;
+    background-image:
+        radial-gradient(ellipse at 62% 42%, rgba(0, 0, 0, 0) 50%, rgba(0, 0, 0, 0.5) 100%),
+        url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='160' height='160'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='.85' numOctaves='2' stitchTiles='stitch'/%3E%3CfeColorMatrix type='saturate' values='0'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23n)' opacity='.09'/%3E%3C/svg%3E");
+    background-size: 100% 100%, 160px 160px;
+    background-repeat: no-repeat, repeat;
+}
+
+/* 7. Глубина при открытии описания */
+body.applecation--fx-depth .applecation .full-start-new__body {
+    transform-origin: 30% 60%;
+    transition: transform 0.45s cubic-bezier(0.16, 1, 0.3, 1), opacity 0.45s ease;
+}
+
+body.applecation--fx-depth.applecation--desc-open .applecation .full-start-new__body {
+    transform: scale(0.97);
+    opacity: 0.35;
+}
+
+@media (prefers-reduced-motion: reduce) {
+    body.applecation--fx-kenburns .full-start__background.loaded:not(.applecation__overlay),
+    body.applecation--fx-shine .applecation__logo.loaded .applecation__logo-shine,
+    .applecation .builtin-rate--tomatoes.applecation--bounce svg,
+    .applecation .builtin-rate--popcorn.applecation--bounce svg {
+        animation: none !important;
+    }
+}
 </style>`;
         
         Lampa.Template.add('applecation_css', styles);
@@ -3914,6 +4359,7 @@ body.applecation--no-liquid-glass .applecation .full-person.focus .full-person__
         if (!overlay.length || overlay.hasClass('show')) return;
         
         // Анимация появления
+        $('body').addClass('applecation--desc-open');
         setTimeout(() => overlay.addClass('show'), 10);
         
         // Создаем контроллер только один раз
@@ -3955,6 +4401,7 @@ body.applecation--no-liquid-glass .applecation .full-person.focus .full-person__
         if (!overlay.length || !overlay.hasClass('show')) return;
         
         overlay.removeClass('show');
+        $('body').removeClass('applecation--desc-open');
         
         setTimeout(() => {
             Lampa.Controller.toggle('content');
@@ -4296,10 +4743,15 @@ body.applecation--no-liquid-glass .applecation .full-person.focus .full-person__
                 value = numeric.toFixed(1);
             }
             
+            const countOn = fxEnabled('count');
+            const decimals = value.indexOf('.') === -1 ? 0 : 1;
+            const suffix = value.slice(-1) === '%' ? '%' : '';
+            const initialText = countOn ? (0).toFixed(decimals) + suffix : value;
+
             const ratingHtml = `
                 <div class="${classPrefix}${key}">
                     ${icon}
-                    <div>${value}</div>
+                    <div class="applecation__rating-value" data-target="${parseFloat(value)}" data-decimals="${decimals}" data-suffix="${suffix}">${initialText}</div>
                 </div>
             `;
             
@@ -4310,6 +4762,11 @@ body.applecation--no-liquid-glass .applecation .full-person.focus .full-person__
         if (builtInContainer.children().length > 0) {
             ratingsContainer.removeClass('hide'); // внешний контейнер (анимируется по своему таймингу)
             builtInContainer.removeClass('hide');
+
+            // Если блок уже показан - сразу запускаем «накрутку»
+            if (ratingsContainer.hasClass('show')) {
+                startRatingEffects(activity);
+            }
         }
     }
 
@@ -4324,6 +4781,7 @@ body.applecation--no-liquid-glass .applecation .full-person.focus .full-person__
         fillMetaInfo(activity, data);
         fillDescription(activity, data, event.data && event.data.persons);
         fillAdditionalInfo(activity, data);
+        applyPosterAccent(activity, data);
 
         // Ждем когда фон загрузится и появится
         waitForBackgroundLoad(activity, () => {
@@ -4345,6 +4803,7 @@ body.applecation--no-liquid-glass .applecation .full-person.focus .full-person__
             
             activity.render().find('.applecation__info').addClass('show');
             activity.render().find('.applecation__ratings').addClass('show');
+            startRatingEffects(activity);
         });
 
         const logoContainer = activity.render().find('.applecation__logo');
@@ -4359,7 +4818,7 @@ body.applecation--no-liquid-glass .applecation .full-person.focus .full-person__
             img.onload = () => {
                 if (!isAlive(activity)) return;
 
-                logoContainer.html(`<img src="${logoUrl}" alt="" />`);
+                logoContainer.html(`<img src="${logoUrl}" alt="" /><img class="applecation__logo-shine" src="${logoUrl}" alt="" aria-hidden="true" />`);
                 waitForBackgroundLoad(activity, () => {
                     if (!isAlive(activity)) return;
                     logoContainer.addClass('loaded');
@@ -4480,7 +4939,7 @@ body.applecation--no-liquid-glass .applecation .full-person.focus .full-person__
     function addOverlay(activity) {
         const background = activity.render().find('.full-start__background');
         if (background.length && !background.next('.applecation__overlay').length) {
-            background.after('<div class="full-start__background loaded applecation__overlay"></div>');
+            background.after('<div class="full-start__background loaded applecation__overlay"></div><div class="full-start__background loaded applecation__overlay applecation__fx-layer"></div>');
         }
     }
 
