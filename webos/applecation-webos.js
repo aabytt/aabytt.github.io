@@ -3891,14 +3891,29 @@ body.applecation--fx-stagger .applecation .full-start-new__buttons.show {
 
 /* 2. Ken Burns: медленное движение фона */
 @keyframes applecation-kenburns {
-    from { transform: scale(1) translate3d(0, 0, 0); }
-    to   { transform: scale(1.06) translate3d(-1.2%, -0.8%, 0); }
+    from { -webkit-transform: scale3d(1, 1, 1); transform: scale3d(1, 1, 1); }
+    to   { -webkit-transform: scale3d(1.05, 1.05, 1); transform: scale3d(1.05, 1.05, 1); }
 }
 
 body.applecation--fx-kenburns .full-start__background.loaded:not(.applecation__overlay) {
+    -webkit-transform-origin: 70% 40%;
     transform-origin: 70% 40%;
-    animation: applecation-kenburns 30s ease-in-out infinite alternate !important;
+    animation: applecation-kenburns 40s ease-in-out infinite alternate !important;
     will-change: transform, opacity;
+    -webkit-backface-visibility: hidden;
+    backface-visibility: hidden;
+}
+
+/* backdrop-filter под движущимся фоном пересчитывается каждый кадр и даёт рывки:
+   пока включён Ken Burns, заменяем размытие на более плотную заливку */
+body.applecation--fx-kenburns .applecation .full-start-new__buttons .full-start__button:not(.hide) {
+    -webkit-backdrop-filter: none;
+    backdrop-filter: none;
+    background: rgba(0, 0, 0, 0.72) !important;
+}
+
+body.applecation--fx-kenburns .applecation .full-start-new__buttons .full-start__button.focus {
+    background: rgba(0, 0, 0, 0.9) !important;
 }
 
 /* при прокрутке вниз движение замирает (экономим ресурсы ТВ) */
