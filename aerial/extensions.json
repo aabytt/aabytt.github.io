@@ -1,6 +1,7 @@
 {
   "schemaVersion": 1,
-  "version": 1,
+  "version": 2,
+  "status": "live",
   "updatedAt": "2026-12-10T00:00:00Z",
   "manifests": [
     "https://aerialpacks.stream/api/packs/demo/manifest.json"
