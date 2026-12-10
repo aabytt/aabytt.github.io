@@ -1,7 +1,8 @@
 {
   "schemaVersion": 1,
+  "version": 1,
   "updatedAt": "2026-12-10T00:00:00Z",
   "manifests": [
-    "https://aerial.aabytt-org.workers.dev/api/packs/demo/manifest.json"
+    "https://aerialpacks.stream/api/packs/demo/manifest.json"
   ]
 }
