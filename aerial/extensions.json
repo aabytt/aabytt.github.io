@@ -1,9 +1,12 @@
 {
   "schemaVersion": 1,
-  "version": 2,
+  "version": 6,
   "live": true,
-  "updatedAt": "2026-12-10T00:00:00Z",
+  "updatedAt": "2026-12-11T12:23:37Z",
   "manifests": [
-    "https://aerialpacks.stream/api/packs/demo/manifest.json"
+    {
+      "manifestUrl": "https://aerialpacks.stream/api/packs/demo/manifest.json",
+      "status": "on"
+    }
   ]
 }
